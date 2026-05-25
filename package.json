@@ -1,0 +1,22 @@
+{
+  "name": "cartao-festa-prototipo",
+  "version": "1.0.0",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "db:migrate": "node db/migrate.js",
+    "db:import-json": "node scripts/migrate-json-to-postgres.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "description": "Prototipo de sistema sazonal de cartoes por QR Code para festas e eventos",
+  "dependencies": {
+    "npm": "^11.14.1",
+    "pg": "^8.21.0",
+    "qrcode": "^1.5.4",
+    "start": "^5.1.0"
+  }
+}

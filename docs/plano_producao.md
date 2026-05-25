@@ -6,6 +6,8 @@ O FestiCard deve sair de um prototipo com `db.json` para uma aplicacao preparada
 
 O trabalho deve ser feito em fases pequenas para economizar tokens e contexto. Cada sessao do Codex deve ler os arquivos em `/docs`, executar apenas o proximo passo pendente e atualizar `docs/status_execucao.md`.
 
+O desenho de producao deve atender mais de uma igreja acessando simultaneamente. Cada igreja deve operar isolada das demais, e cada igreja pode ter varias barracas vendendo ao mesmo tempo. O backend deve tratar isso como multi-tenant real, com isolamento por `tenant_id`, autenticacao por sessao e operacoes de saldo feitas em transacoes atomicas no PostgreSQL.
+
 ## Estado atual
 
 - Backend em `server.js`.
@@ -47,6 +49,14 @@ Entregas:
   - sessions
   - audit_logs
 - Criar script de migracao de `data/db.json`.
+- Garantir que tabelas operacionais tenham `tenant_id` ou relacionamento obrigatorio com a igreja.
+- Criar indices para consultas simultaneas:
+  - usuarios por igreja/perfil
+  - barracas por igreja
+  - cartoes por igreja e codigo
+  - transacoes por igreja, cartao, barraca e data
+- Usar pool de conexoes PostgreSQL.
+- Fazer recarga e venda em transacoes de banco.
 - Manter os fluxos existentes funcionando.
 - Atualizar `docs/status_execucao.md`.
 
@@ -55,6 +65,8 @@ Critérios de aceite:
 - Aplicacao consegue rodar usando PostgreSQL.
 - Dados atuais conseguem ser migrados do JSON.
 - Criacao de cartao, recarga, debito, barracas, produtos e relatorios continuam funcionando.
+- Mais de uma igreja pode acessar ao mesmo tempo sem enxergar dados de outra igreja.
+- Varias barracas da mesma igreja podem vender ao mesmo tempo sem conflito de saldo.
 - Nenhuma alteracao visual grande deve entrar nesta fase.
 
 ## Fase 2 - Autenticacao e seguranca
@@ -78,6 +90,7 @@ Critérios de aceite:
 - `church_admin` nao acessa dados de outra igreja.
 - `system_admin` nao depende de uma igreja selecionada para administrar o sistema.
 - Recargas e debitos registram usuario executor.
+- QR Code ou ID de cartao so funciona se a sessao autenticada tiver permissao sobre a igreja dona do cartao.
 
 ## Fase 3 - Separacao dos perfis
 
@@ -130,7 +143,7 @@ Entregas:
 
 - Criar `.env.example`.
 - Criar instrucoes de deploy.
-- Configurar ambiente esperado para Render.
+- Configurar ambiente esperado para Locaweb Cloud/VPS.
 - Definir variaveis de ambiente obrigatorias.
 - Criar checklist de staging.
 - Criar checklist de producao.
@@ -148,18 +161,53 @@ Critérios de aceite:
 
 ## Hospedagem
 
-Opcao recomendada inicial: Render.
+Opcao recomendada inicial: Locaweb Cloud/VPS.
 
 Motivos:
 
-- Deploy simples via Git.
-- HTTPS automatico.
-- PostgreSQL gerenciado.
-- Bom suficiente para 10 a 15 barracas e varias transacoes por minuto.
+- Opcao brasileira, com suporte e faturamento nacionais.
+- Permite rodar Node.js, PostgreSQL, Nginx e backups em ambiente controlado.
+- Bom ponto de partida para varias igrejas simultaneas, desde que o servidor seja dimensionado corretamente.
+- Permite evoluir separando aplicacao e banco quando o volume crescer.
 
-Opcao alternativa: DigitalOcean App Platform.
+Arquitetura inicial recomendada:
 
-Usar DigitalOcean se o projeto precisar de mais controle operacional, rede, VPS ou evoluir para uma infraestrutura mais customizada.
+- 1 VPS Locaweb com pelo menos 2 vCPU e 4 GB de RAM.
+- Docker Compose com servicos `app`, `postgres` e `nginx`.
+- Volume persistente para PostgreSQL.
+- Backup diario do banco e backup manual antes de eventos grandes.
+- HTTPS configurado no Nginx.
+- Logs de aplicacao e erros HTTP guardados fora do container.
+
+Arquitetura de crescimento:
+
+- Separar PostgreSQL em uma VPS/servico dedicado.
+- Manter a aplicacao Node.js em uma ou mais instancias.
+- Usar pool de conexoes e limite de conexoes por instancia.
+- Adicionar monitoramento de CPU, memoria, disco, conexoes PostgreSQL, tempo de resposta e erros 5xx.
+
+Opcao alternativa brasileira: KingHost VPS ou outra VPS nacional com Node.js, PostgreSQL, acesso SSH, backup automatico e possibilidade de configurar HTTPS.
+
+Evitar hospedagem compartilhada simples para producao, porque o sistema precisa de processo Node.js persistente, banco transacional, HTTPS e controle sobre deploy/migracoes.
+
+## Capacidade multi-igreja e multi-barraca
+
+O sistema deve ser implementado como multi-tenant de verdade:
+
+- Cada igreja e um tenant.
+- Todo usuario de igreja e barraca pertence a exatamente uma igreja.
+- Toda barraca, produto, cartao, recarga, venda e relatorio deve estar vinculada a uma igreja.
+- O frontend pode enviar IDs, mas o backend deve sempre validar esses IDs contra a igreja da sessao autenticada.
+- Consultas administrativas da igreja nunca podem retornar dados de outra igreja.
+- Consultas do admin do sistema podem listar igrejas, mas operacoes sensiveis devem gerar auditoria.
+
+Para varias barracas simultaneas:
+
+- A venda deve criar uma transacao unica com seus itens.
+- O saldo do cartao deve ser debitado uma unica vez pelo total.
+- O PostgreSQL deve garantir atomicidade da operacao.
+- Se duas barracas tentarem usar o mesmo cartao ao mesmo tempo, apenas operacoes com saldo suficiente devem ser confirmadas.
+- Relatorios por barraca devem consultar `transactions` e `transaction_items`, nao recalcular dados a partir do frontend.
 
 ## Procedimento para novas sessoes do Codex
 
@@ -183,6 +231,6 @@ Faca mudancas pequenas, teste, e atualize docs/status_execucao.md no final.
 
 - O projeto continua neste repositorio.
 - PostgreSQL sera o banco de producao.
-- Render sera a primeira hospedagem avaliada.
+- Locaweb Cloud/VPS sera a primeira hospedagem avaliada.
 - Os arquivos `.md` em `/docs` serao a memoria principal do projeto.
 - Mudancas de seguranca tem prioridade sobre mudancas visuais.
